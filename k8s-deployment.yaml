@@ -1,0 +1,309 @@
+# ============================================================
+# AirPods Store — Azure Kubernetes Service (AKS) Deployment
+# ============================================================
+# Apply with:  kubectl apply -f k8s-deployment.yaml
+# Delete with: kubectl delete -f k8s-deployment.yaml
+# ============================================================
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: airpods-store
+
+---
+# ── Secrets (sensitive credentials) ─────────────────────────
+apiVersion: v1
+kind: Secret
+metadata:
+  name: airpods-store-secrets
+  namespace: airpods-store
+type: Opaque
+data:
+  SQL_SERVER:       YWlycG9kcy1zdG9yZS1zZXJ2ZXIuZGF0YWJhc2Uud2luZG93cy5uZXQ=
+  SQL_DATABASE:     YWlycG9kcy1zdG9yZS1kYg==
+  SQL_USERNAME:     aWRyaXNzb3A=
+  SQL_PASSWORD:     UGFzc3dvcmRAMQ==
+  BLOB_CONTAINER:   cHJvZHVjdC1pbWFnZXM=
+  BLOB_ACCOUNT_NAME: YWlycG9kc3N0b3JhZ2VhY2NvdW50
+  BLOB_ACCOUNT_KEY: <base64-encoded-blob-account-key>
+  BLOB_CONN_STRING: <base64-encoded-blob-connection-string>
+
+---
+# ── ConfigMap (non-sensitive config) ─────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airpods-store-config
+  namespace: airpods-store
+data:
+  PORT: "8000"
+  DEBUG: "False"
+
+---
+# ══════════════════════════════════════════════════════════════
+# BACKEND — FastAPI Products Service
+# ══════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: airpods-store
+  labels:
+    app: backend
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: idrissop/airpords-store-products-service:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: airpods-store-config
+          env:
+            - name: SQL_SERVER
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_SERVER
+            - name: SQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_DATABASE
+            - name: SQL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_USERNAME
+            - name: SQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_PASSWORD
+            - name: BLOB_CONN_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: BLOB_CONN_STRING
+            - name: BLOB_CONTAINER
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: BLOB_CONTAINER
+            - name: BLOB_ACCOUNT_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: BLOB_ACCOUNT_NAME
+            - name: BLOB_ACCOUNT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: BLOB_ACCOUNT_KEY
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: airpods-store
+spec:
+  selector:
+    app: backend
+  type: ClusterIP
+  ports:
+    - port: 8000
+      targetPort: 8000
+
+---
+# ══════════════════════════════════════════════════════════════
+# FRONTEND — React + nginx (proxies API to backend)
+# ══════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: airpods-store
+  labels:
+    app: frontend
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: idrissop/airpords-store-front-end:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: airpods-store
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path: /
+spec:
+  selector:
+    app: frontend
+  type: LoadBalancer
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+
+---
+# ══════════════════════════════════════════════════════════════
+# ORDER SERVICE — FastAPI Orders Microservice
+# ══════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  namespace: airpods-store
+  labels:
+    app: order-service
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      containers:
+        - name: order-service
+          image: idrissop/airpords-order-service:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: airpods-store-config
+          env:
+            - name: SQL_SERVER
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_SERVER
+            - name: SQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_DATABASE
+            - name: SQL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_USERNAME
+            - name: SQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SQL_PASSWORD
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+  namespace: airpods-store
+spec:
+  selector:
+    app: order-service
+  type: ClusterIP
+  ports:
+    - port: 8000
+      targetPort: 8000

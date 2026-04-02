@@ -1,0 +1,36 @@
+
+
+services:
+  backend:
+    build:
+      context: ./airpords-store-products-service
+    image: idrissop/airpords-store-products-service:latest
+    container_name: airpords-store-products-service
+    env_file:
+      - ./airpords-store-products-service/.env
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  order-service:
+    build:
+      context: ./airpords-order-service
+    image: idrissop/airpords-order-service:latest
+    container_name: airpords-order-service
+    env_file:
+      - ./airpords-order-service/.env
+    ports:
+      - "8001:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./airpords-store-front-end
+    image: idrissop/airpords-store-front-end:latest
+    container_name: airpords-store-front-end
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+      - order-service
+    restart: unless-stopped
