@@ -3,12 +3,18 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from db import get_db
 from models import OrderIn, OrderOut
+from servicebus import publish_order_created
+from auth import get_current_user
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 
 @router.post("", response_model=OrderOut, status_code=201)
-def create_order(payload: OrderIn, db: Session = Depends(get_db)):
+def create_order(
+    payload: OrderIn,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
     total = round(sum(i.unit_price * i.quantity for i in payload.items), 2)
 
     order_row = db.execute(text("""
@@ -41,7 +47,15 @@ def create_order(payload: OrderIn, db: Session = Depends(get_db)):
         items_out.append(dict(item_row))
 
     db.commit()
-    return {**dict(order_row), "items": items_out}
+
+    order_out = {**dict(order_row), "items": items_out}
+
+    # Publish event to Azure Service Bus for downstream services
+    # (Payment Service, Shipping Service). Fire-and-forget — a Service Bus
+    # failure will NOT roll back the order.
+    publish_order_created(order_out)
+
+    return order_out
 
 
 @router.get("/{order_id}", response_model=OrderOut)

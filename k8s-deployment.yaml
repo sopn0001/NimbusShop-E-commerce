@@ -12,21 +12,30 @@ metadata:
 
 ---
 # ── Secrets (sensitive credentials) ─────────────────────────
+# stringData accepts plain text — Kubernetes handles base64 internally.
+# Fill in your real values below before running kubectl apply.
 apiVersion: v1
 kind: Secret
 metadata:
   name: airpods-store-secrets
   namespace: airpods-store
 type: Opaque
-data:
-  SQL_SERVER:       YWlycG9kcy1zdG9yZS1zZXJ2ZXIuZGF0YWJhc2Uud2luZG93cy5uZXQ=
-  SQL_DATABASE:     YWlycG9kcy1zdG9yZS1kYg==
-  SQL_USERNAME:     aWRyaXNzb3A=
-  SQL_PASSWORD:     UGFzc3dvcmRAMQ==
-  BLOB_CONTAINER:   cHJvZHVjdC1pbWFnZXM=
-  BLOB_ACCOUNT_NAME: YWlycG9kc3N0b3JhZ2VhY2NvdW50
-  BLOB_ACCOUNT_KEY: <base64-encoded-blob-account-key>
-  BLOB_CONN_STRING: <base64-encoded-blob-connection-string>
+stringData:
+  SQL_SERVER:        "airpods-store-server.database.windows.net"
+  SQL_DATABASE:      "airpods-store-db"
+  SQL_USERNAME:      "idrissop"
+  SQL_PASSWORD:      "Password@1"
+  BLOB_CONTAINER:    "product-images"
+  BLOB_ACCOUNT_NAME: "airpodsstorageaccount"
+  # Paste your Azure Storage Account key below (Azure Portal → Storage account → Access keys)
+  BLOB_ACCOUNT_KEY:  "REPLACE_WITH_YOUR_BLOB_ACCOUNT_KEY"
+  # Paste your full Blob connection string below
+  BLOB_CONN_STRING:  "REPLACE_WITH_YOUR_BLOB_CONNECTION_STRING"
+  # Paste your Service Bus connection string (Azure Portal → Service Bus → Shared access policies)
+  SERVICEBUS_CONN_STR: "REPLACE_WITH_YOUR_SERVICEBUS_CONNECTION_STRING"
+  # Paste your Entra ID Tenant ID and Client ID (Azure Portal → Microsoft Entra ID → App registrations)
+  AZURE_TENANT_ID:   "REPLACE_WITH_YOUR_TENANT_ID"
+  AZURE_CLIENT_ID:   "REPLACE_WITH_YOUR_CLIENT_ID"
 
 ---
 # ── ConfigMap (non-sensitive config) ─────────────────────────
@@ -274,6 +283,23 @@ spec:
                 secretKeyRef:
                   name: airpods-store-secrets
                   key: SQL_PASSWORD
+            - name: SERVICEBUS_CONN_STR
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: SERVICEBUS_CONN_STR
+            - name: SERVICEBUS_QUEUE_NAME
+              value: "orders"
+            - name: AZURE_TENANT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: AZURE_TENANT_ID
+            - name: AZURE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: airpods-store-secrets
+                  key: AZURE_CLIENT_ID
           readinessProbe:
             httpGet:
               path: /health
