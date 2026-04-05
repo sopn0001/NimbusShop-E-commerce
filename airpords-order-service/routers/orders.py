@@ -4,7 +4,6 @@ from sqlalchemy import text
 from db import get_db
 from models import OrderIn, OrderOut
 from servicebus import publish_order_created
-from auth import get_current_user
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -13,7 +12,6 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 def create_order(
     payload: OrderIn,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
 ):
     total = round(sum(i.unit_price * i.quantity for i in payload.items), 2)
 
