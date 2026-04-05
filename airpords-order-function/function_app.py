@@ -8,8 +8,8 @@ from azure.servicebus import ServiceBusClient, ServiceBusMessage
 from azure.communication.email import EmailClient
 
 # ── Configuration (injected via App Settings / local.settings.json) ───────────
-SERVICEBUS_CONN_STR   = os.environ["SERVICEBUS_CONN_STR"]
-ACS_CONN_STR          = os.environ["ACS_CONN_STR"]
+SERVICEBUS_CONN_STR   = os.environ.get("SERVICEBUS_CONN_STR", "")
+ACS_CONN_STR          = os.environ.get("ACS_CONN_STR", "")
 ACS_SENDER_ADDRESS    = os.environ.get("ACS_SENDER_ADDRESS", "DoNotReply@yourdomain.azurecomm.net")
 PAYMENTS_QUEUE_NAME   = os.environ.get("PAYMENTS_QUEUE_NAME", "payments")
 SHIPPING_QUEUE_NAME   = os.environ.get("SHIPPING_QUEUE_NAME", "shipping")
