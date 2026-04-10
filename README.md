@@ -16,7 +16,7 @@ User Browser
 │  AKS Cluster (Canada Central)           │
 │                                         │
 │  ┌──────────────────┐                   │
-│  │  Frontend        │  LoadBalancer     │◄── 20.175.151.86
+│  │  Frontend        │  LoadBalancer     │◄── 20.175.130.113
 │  │  React + Nginx   │  :80              │
 │  └────────┬─────────┘                   │
 │           │ /products, /categories      │
@@ -110,7 +110,7 @@ User Browser
 
 | Workload | Replicas | Type | External IP |
 |----------|----------|------|-------------|
-| `frontend` | 2 | LoadBalancer | `20.175.151.86:80` |
+| `frontend` | 2 | LoadBalancer | `20.175.130.113:80` |
 | `backend` | 2 | ClusterIP | internal only |
 | `order-service` | 2 | ClusterIP | internal only |
 
